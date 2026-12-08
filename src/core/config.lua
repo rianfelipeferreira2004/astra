@@ -1,0 +1,68 @@
+--[[ ============================================================
+  CONFIG
+  Valores estáticos do script. Não guarda estado de execução.
+============================================================ ]]
+
+local Config = {}
+
+Config.Name = "Fruit Farm"
+Config.Version = "2.0.0"
+
+-- Ordem crescente de raridade.
+Config.Mutations = {
+    "Wet",
+    "Frozen",
+    "Volcanic",
+    "Toxic",
+    "Electric",
+    "Gold",
+    "Diamond",
+    "Shiny",
+    "Rainbow",
+    "Void",
+    "Dark Matter",
+    "Astral",
+    "Divine",
+}
+
+-- Atributos que indicam que a árvore já foi quebrada.
+Config.BrokenKeys = {
+    "broken",
+    "chopped",
+    "destroyed",
+    "depleted",
+    "cut",
+    "dead",
+    "harvested",
+}
+
+Config.Defaults = {
+    breakTimeout = 25,
+    pickGiant = true,
+    giantMin = 500,
+    giantNoMut = true,
+    resetMargin = 20,
+    pickGround = true,
+    noclip = true,
+    axeName = "",
+}
+
+-- Pathfinding do Roblox.
+Config.PathAgent = {
+    AgentRadius = 2,
+    AgentHeight = 5,
+    AgentCanJump = true,
+}
+
+-- Usado para comparar nomes com ou sem espaço, "_" e "-".
+function Config.normalize(value)
+    return (tostring(value):lower():gsub("[%s_%-]", ""))
+end
+
+-- Ranking normalizado: wet = 1, divine = 13.
+Config.MutationRank = {}
+for index, mutation in ipairs(Config.Mutations) do
+    Config.MutationRank[Config.normalize(mutation)] = index
+end
+
+return Config
