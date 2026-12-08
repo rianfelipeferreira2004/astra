@@ -6,7 +6,7 @@
 local Config = {}
 
 Config.Name = "Fruit Farm"
-Config.Version = "2.2.0"
+Config.Version = "2.3.0"
 Config.Repository = "https://github.com/rianfelipeferreira2004/astra"
 
 -- Logs de frutas raras no Discord.
@@ -16,6 +16,7 @@ Config.Webhook = {
     ScanInterval = 2.5,
     ReportInterval = 20,
     RareMutations = {
+        "Chocolate",
         "Rainbow",
         "Void",
         "Dark Matter",
@@ -28,6 +29,7 @@ Config.Webhook = {
 Config.Mutations = {
     "Wet",
     "Frozen",
+    "Chocolate",
     "Volcanic",
     "Toxic",
     "Electric",
@@ -64,6 +66,7 @@ Config.Defaults = {
     giantNoMut = true,
     resetMargin = 20,
     pickGround = true,
+    leaveChocolate = false,
     noclip = true,
     axeName = "",
 }
@@ -86,7 +89,20 @@ function Config.normalize(value)
     return (tostring(value):lower():gsub("[%s_%-]", ""))
 end
 
--- Ranking normalizado: wet = 1, divine = 13.
+-- Aceita discord.com, discordapp.com e as versões ptb/canary.
+function Config.isWebhookUrl(url)
+    if type(url) ~= "string" then
+        return false
+    end
+    for _, host in ipairs({ "discord", "discordapp", "ptb%.discord", "canary%.discord" }) do
+        if url:find("^https://" .. host .. "%.com/api/webhooks/%d+/[%w_%-]+") then
+            return true
+        end
+    end
+    return false
+end
+
+-- Ranking normalizado: wet = 1, divine = 14.
 Config.MutationRank = {}
 for index, mutation in ipairs(Config.Mutations) do
     Config.MutationRank[Config.normalize(mutation)] = index

@@ -12,6 +12,7 @@ Script de farm de frutas mutadas para Roblox, organizado em módulos e com inter
 - Prioridade para frutas **Giant**
 - Filtro por mutações (Wet até Divine)
 - Coleta de frutas no chão
+- Opção **Deixar Chocolate no chão** (quebra a árvore e não pega a fruta)
 - Noclip opcional
 - Detecção automática de machado (ou nome customizado)
 - Retorno para a base após cada fruta
@@ -138,7 +139,7 @@ Esse é o endereço do seu repositório. O repositório precisa continuar **púb
 O script pode enviar relatórios periódicos para um canal do Discord via webhook.
 
 ### O que é reportado
-- **Mutações raras**: Rainbow, Divine, Astral, Void, Dark Matter
+- **Mutações raras**: Chocolate, Rainbow, Void, Dark Matter, Astral, Divine
 - **Giant**: quantidade e % médio (ex.: `Giant: 3 (média 142%)`)
 - **Por zona**: cada zona aparece no embed; zonas **não selecionadas** para farm vêm com ❌
 - **Chão**: frutas caídas no chão também são contadas
@@ -149,7 +150,7 @@ O script pode enviar relatórios periódicos para um canal do Discord via webhoo
 3. A URL padrão já aponta para o webhook do Astra HUB; se quiser usar outro, cole a URL completa (`https://discord.com/api/webhooks/...`)
 4. Ajuste o **Intervalo de envio** (mínimo 5 segundos)
 
-> O script varre **TODAS as zonas** a cada 2.5s, acumula os achados e envia o resumo no intervalo configurado. Isso permite ver frutas raras que apareceram em zonas que você **não** está farmando.
+> O script varre **TODAS as zonas** a cada 2.5s, mesmo com o Auto Farm desligado, e envia cada fruta rara nova uma única vez, no intervalo configurado.
 
 ---
 

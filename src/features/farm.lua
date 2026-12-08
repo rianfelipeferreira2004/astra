@@ -9,7 +9,6 @@ return function(ctx)
     local Scanner = ctx.Scanner
     local Planner = ctx.Planner
     local Actions = ctx.Actions
-    local Logger = ctx.Logger
 
     local Farm = {}
 
@@ -52,6 +51,13 @@ return function(ctx)
         if result ~= "broken" then
             State:penalize(tree, result == "aborted" and 10 or 20)
             return false
+        end
+
+        -- Chocolate com o botão ligado: só quebra e deixa a fruta no chão.
+        if Scanner.shouldLeave(target.mutation) then
+            State:setStatus(("[%s] %s - fruta deixada no chão"):format(target.zone, target.label))
+            State:penalize(tree, 20)
+            return true
         end
 
         State:setStatus("Procurando a fruta que caiu")
@@ -166,10 +172,6 @@ return function(ctx)
         local stoppedByError = false
 
         while State.running and State.token == token do
-            if Logger and type(Logger.tick) == "function" then
-                pcall(Logger.tick)
-            end
-
             local ok, err = pcall(Farm.step)
 
             if ok then

@@ -1,7 +1,8 @@
 --[[ ============================================================
   LOGGER (Webhook Discord)
-  Detecta frutas raras em TODAS as zonas (selecionadas ou não),
-  calcula % Giant, conta por zona e envia resumo no webhook.
+  Detecta frutas raras em TODAS as zonas (selecionadas ou não)
+  e no chão, e envia cada uma uma única vez para o webhook.
+  Roda em loop próprio e ignora os filtros do farm.
 ============================================================ ]]
 
 return function(ctx)
@@ -10,192 +11,134 @@ return function(ctx)
     local Utils = ctx.Utils
     local Scanner = ctx.Scanner
 
-    local Logger = {
-        enabled = false,
-        url = Config.Webhook.DefaultUrl,
-        interval = 20,
-        lastSent = 0,
-        counts = {},
-        rareMutations = Config.Webhook.RareMutations,
-        zoneNames = {},
-    }
-
     local HttpService = game:GetService("HttpService")
 
-    -- Normaliza o nome da zona (remove espaços extras).
-    local function normZone(name)
-        return tostring(name):match("^%s*(.-)%s*$")
+    local Logger = {}
+
+    local alive = false
+    local lastSent = -math.huge
+    local lastNotify = -math.huge
+
+    local pending = {} -- achados ainda não enviados
+    local sentTrees = setmetatable({}, { __mode = "k" })
+    local sentGround = setmetatable({}, { __mode = "k" })
+
+    local rare = {}
+    for _, mutation in ipairs(Config.Webhook.RareMutations) do
+        rare[mutation] = true
     end
 
-    -- Retorna a lista completa de zonas existentes no mapa.
-    local function getAllZones()
-        local zonesFolder = Utils.zonesFolder()
-        if not zonesFolder then
-            return {}
-        end
+    local function analyze(instance, maxDescendants)
+        local mutation, _, isGiant, percent = Scanner.inspect(instance, maxDescendants)
 
-        local list = {}
-        for _, zone in ipairs(zonesFolder:GetChildren()) do
-            table.insert(list, zone.Name)
-        end
-        table.sort(list, function(a, b)
-            local na = tonumber(a:match("%d+"))
-            local nb = tonumber(b:match("%d+"))
-            if na and nb then return na < nb end
-            if na then return true end
-            if nb then return false end
-            return a < b
-        end)
-        return list
-    end
+        local isRare = mutation ~= nil and rare[mutation] == true
+        local giant = isGiant and percent >= State.giantMin
 
-    -- Identifica mutação e % Giant em uma instância (tree ou ground fruit).
-    local function analyze(instance)
-        local score, label = Scanner.evaluate(instance, 200)
-        if score <= 0 then
+        if not (isRare or giant) then
             return nil
         end
 
-        local mutation = nil
-        local isGiant = false
-        local giantPercent = 0
-
-        -- O label vem como "Giant 120% + Divine" ou só "Divine" etc.
-        if label:find("Giant", 1, true) then
-            isGiant = true
-            local pct = label:match("Giant%s+(%d+)%%")
-            if pct then giantPercent = tonumber(pct) end
-        end
-
-        -- Extrai a mutação "base" (a de maior rank no label).
-        local bestRank = 0
-        for mut in label:gmatch("(%S+)") do
-            local rank = Config.MutationRank[Config.normalize(mut)]
-            if rank and rank > bestRank then
-                bestRank = rank
-                mutation = mut
-            end
-        end
-
         return {
-            mutation = mutation,
-            isGiant = isGiant,
-            giantPercent = giantPercent,
-            label = label,
+            mutation = isRare and mutation or nil,
+            isGiant = giant,
+            giantPercent = percent,
+            signature = tostring(mutation) .. "|" .. tostring(percent),
         }
     end
 
-    -- Escaneia todas as zonas e frutas no chão.
-    function Logger.scan()
-        local found = {}
+    local function add(instance, zoneName, sent, maxDescendants)
+        local data = analyze(instance, maxDescendants)
+        if data and sent[instance] ~= data.signature then
+            data.zone = zoneName
+            data.sent = sent
+            pending[instance] = data
+        end
+    end
 
-        -- Árvores em TODAS as zonas.
+    function Logger.scan()
         local zonesFolder = Utils.zonesFolder()
         if zonesFolder then
             for _, zone in ipairs(zonesFolder:GetChildren()) do
                 local trees = zone:FindFirstChild("Trees")
                 if trees then
                     for _, tree in ipairs(trees:GetChildren()) do
-                        if not State:isBlacklisted(tree) and not Scanner.isBroken(tree) then
-                            local data = analyze(tree)
-                            if data then
-                                local zoneName = normZone(zone.Name)
-                                if not found[zoneName] then found[zoneName] = {} end
-                                table.insert(found[zoneName], data)
-                            end
+                        if not Scanner.isBroken(tree) then
+                            add(tree, zone.Name, sentTrees)
                         end
                     end
                 end
             end
         end
 
-        -- Frutas no chão (GroundFruits).
         local groundFolder = workspace:FindFirstChild("GroundFruits")
         if groundFolder then
-            local zoneName = "Chão"
             for _, child in ipairs(groundFolder:GetChildren()) do
-                local function check(inst)
-                    local data = analyze(inst)
-                    if data then
-                        if not found[zoneName] then found[zoneName] = {} end
-                        table.insert(found[zoneName], data)
-                    end
-                end
                 if child:IsA("Folder") then
-                    for _, nested in ipairs(child:GetChildren()) do check(nested) end
+                    for _, nested in ipairs(child:GetChildren()) do
+                        add(nested, "Chão", sentGround, 200)
+                    end
                 else
-                    check(child)
-                end
-            end
-        end
-
-        return found
-    end
-
-    -- Agrega os achados da varredura atual no contador acumulado.
-    function Logger.accumulate(found)
-        for zoneName, items in pairs(found) do
-            if not Logger.counts[zoneName] then
-                Logger.counts[zoneName] = {
-                    Rainbow = 0,
-                    Void = 0,
-                    ["Dark Matter"] = 0,
-                    Astral = 0,
-                    Divine = 0,
-                    Giant = 0,
-                    GiantTotalPct = 0,
-                    GiantCount = 0,
-                }
-            end
-
-            local zoneData = Logger.counts[zoneName]
-
-            for _, data in ipairs(items) do
-                if data.mutation and zoneData[data.mutation] ~= nil then
-                    zoneData[data.mutation] = zoneData[data.mutation] + 1
-                end
-                if data.isGiant then
-                    zoneData.Giant = zoneData.Giant + 1
-                    zoneData.GiantTotalPct = zoneData.GiantTotalPct + data.giantPercent
-                    zoneData.GiantCount = zoneData.GiantCount + 1
+                    add(child, "Chão", sentGround, 200)
                 end
             end
         end
     end
 
-    -- Monta o embed para o Discord.
+    -- Monta o embed a partir dos achados pendentes.
     function Logger.buildEmbed()
-        local selectedZones = {}
-        for zone, v in pairs(State.zones) do
-            if v then selectedZones[zone] = true end
+        local zones = {}
+        local totalRare, totalGiant = 0, 0
+
+        for _, data in pairs(pending) do
+            local zone = zones[data.zone]
+            if not zone then
+                zone = { mutations = {}, giant = 0, giantPct = 0 }
+                zones[data.zone] = zone
+            end
+
+            if data.mutation then
+                zone.mutations[data.mutation] = (zone.mutations[data.mutation] or 0) + 1
+                totalRare = totalRare + 1
+            end
+            if data.isGiant then
+                zone.giant = zone.giant + 1
+                zone.giantPct = zone.giantPct + data.giantPercent
+                totalGiant = totalGiant + 1
+            end
         end
+
+        local names = {}
+        for name in pairs(zones) do
+            table.insert(names, name)
+        end
+        table.sort(names)
 
         local fields = {}
-        local totalRare = 0
-        local totalGiant = 0
-
-        for zoneName, data in pairs(Logger.counts) do
-            local isSelected = selectedZones[zoneName] == true
-            local prefix = isSelected and "✅" or "❌"
-
+        for _, name in ipairs(names) do
+            local zone = zones[name]
             local parts = {}
 
-            for _, mut in ipairs(Logger.rareMutations) do
-                if data[mut] and data[mut] > 0 then
-                    table.insert(parts, ("**%s**: %d"):format(mut, data[mut]))
-                    totalRare = totalRare + data[mut]
+            for _, mutation in ipairs(Config.Webhook.RareMutations) do
+                if zone.mutations[mutation] then
+                    table.insert(parts, ("**%s**: %d"):format(mutation, zone.mutations[mutation]))
                 end
             end
-
-            if data.Giant > 0 then
-                local avgPct = math.floor(data.GiantTotalPct / data.GiantCount)
-                table.insert(parts, ("**Giant**: %d (média %d%%)"):format(data.Giant, avgPct))
-                totalGiant = totalGiant + data.Giant
+            if zone.giant > 0 then
+                table.insert(parts, ("**Giant**: %d (média %d%%)"):format(
+                    zone.giant,
+                    math.floor(zone.giantPct / zone.giant)
+                ))
             end
 
-            if #parts > 0 then
+            local prefix = ""
+            if name ~= "Chão" then
+                prefix = State.zones[name] and "✅ " or "❌ "
+            end
+
+            -- O Discord aceita no máximo 25 campos por embed.
+            if #fields < 25 then
                 table.insert(fields, {
-                    name = prefix .. " " .. zoneName,
+                    name = prefix .. name,
                     value = table.concat(parts, "  |  "),
                     inline = false,
                 })
@@ -206,13 +149,11 @@ return function(ctx)
             return nil
         end
 
-        local description = ("**Frutas raras detectadas**\nTotal raro: %d  |  Total Giant: %d"):format(totalRare, totalGiant)
-
         return {
             username = Config.Webhook.Username,
             embeds = {{
                 title = "🌳 Fruit Farm - Relatório",
-                description = description,
+                description = ("**Frutas raras detectadas**\nTotal raro: %d  |  Total Giant: %d"):format(totalRare, totalGiant),
                 color = 0x33C759,
                 fields = fields,
                 footer = {
@@ -222,91 +163,150 @@ return function(ctx)
         }
     end
 
-    function Logger.send(embed)
-        if not embed then return end
+    -- Retorna (true) ou (false, motivo).
+    function Logger.send(payload)
+        local httpRequest = (syn and syn.request)
+            or http_request
+            or request
+            or (http and http.request)
+            or (fluxus and fluxus.request)
 
-        local ok, err = pcall(function()
-            local body = HttpService:JSONEncode(embed)
-            local headers = {
-                ["Content-Type"] = "application/json",
-            }
-            local request = (syn and syn.request) or http_request or request
-            if request then
-                request({
-                    Url = Logger.url,
-                    Method = "POST",
-                    Headers = headers,
-                    Body = body,
-                })
-            else
-                error("Executor sem http_request/syn.request")
-            end
+        if not httpRequest then
+            return false, "Seu executor não tem a função request/http_request."
+        end
+
+        local ok, response = pcall(function()
+            return httpRequest({
+                Url = State.webhookUrl,
+                Method = "POST",
+                Headers = { ["Content-Type"] = "application/json" },
+                Body = HttpService:JSONEncode(payload),
+            })
         end)
 
         if not ok then
-            warn("[Logger] Falha ao enviar webhook: " .. tostring(err))
+            return false, "Erro na requisição: " .. tostring(response)
         end
+
+        local status = type(response) == "table"
+            and tonumber(response.StatusCode or response.Status or response.status_code)
+
+        if not status then
+            return false, "O executor não retornou resposta do Discord."
+        end
+        if status >= 200 and status < 300 then
+            return true
+        end
+        if status == 401 or status == 404 then
+            return false, ("HTTP %d: o webhook não existe mais. Crie outro no Discord e cole a URL na UI."):format(status)
+        end
+        if status == 429 then
+            return false, "HTTP 429: muitas mensagens. Aumente o intervalo de envio."
+        end
+
+        return false, ("HTTP %d: %s"):format(status, tostring(response.Body):sub(1, 150))
     end
 
-    function Logger.reset()
-        Logger.counts = {}
-        Logger.lastSent = os.clock()
+    function Logger.flush()
+        local embed = Logger.buildEmbed()
+        if not embed then
+            return
+        end
+
+        lastSent = os.clock()
+        local batch = pending
+        local ok, err = Logger.send(embed)
+
+        if ok then
+            for instance, data in pairs(batch) do
+                data.sent[instance] = data.signature
+            end
+            pending = {}
+            return
+        end
+
+        warn("[Logger] Falha ao enviar webhook: " .. tostring(err))
+        if os.clock() - lastNotify > 60 then
+            lastNotify = os.clock()
+            State:notify({
+                title = "Falha no webhook",
+                content = err,
+                icon = "alert-triangle",
+                duration = 8,
+            })
+        end
     end
 
     function Logger.tick()
-        if not Logger.enabled then return end
+        if not State.webhookEnabled then
+            return
+        end
 
-        local now = os.clock()
-        if now - Logger.lastSent >= Logger.interval then
-            local found = Logger.scan()
-            Logger.accumulate(found)
-            local embed = Logger.buildEmbed()
-            Logger.send(embed)
-            Logger.reset()
+        if Scanner.resetInfo() then
+            -- Árvores resetando: as próximas contam como novas.
+            sentTrees = setmetatable({}, { __mode = "k" })
+        else
+            Logger.scan()
+        end
+
+        if os.clock() - lastSent >= State.webhookInterval then
+            Logger.flush()
         end
     end
 
-    -- API pública para a UI.
-    function Logger.setEnabled(v)
-        Logger.enabled = v == true
-        if Logger.enabled then
-            Logger.lastSent = os.clock() - Logger.interval + 0.5 -- envia logo no início
+    function Logger.test()
+        return Logger.send({
+            username = Config.Webhook.Username,
+            content = ("✅ Teste do webhook - Fruit Farm v%s"):format(Config.Version),
+        })
+    end
+
+    function Logger.start()
+        if alive then
+            return
         end
-        if State then
-            State:update("webhookEnabled", Logger.enabled)
+        alive = true
+
+        task.spawn(function()
+            while alive do
+                local ok, err = pcall(Logger.tick)
+                if not ok then
+                    warn("[Logger] " .. tostring(err))
+                end
+                task.wait(Config.Webhook.ScanInterval)
+            end
+        end)
+    end
+
+    function Logger.destroy()
+        alive = false
+    end
+
+    -- API pública para a UI.
+    function Logger.setEnabled(value)
+        State:update("webhookEnabled", value == true)
+        if value then
+            lastSent = -math.huge
+        else
+            pending = {}
         end
     end
 
     function Logger.setUrl(url)
-        if type(url) == "string" and url:find("^https://discord%.com/api/webhooks/") then
-            Logger.url = url
-            if State then
-                State:update("webhookUrl", url)
-            end
-            return true
+        if not Config.isWebhookUrl(url) then
+            return false
         end
-        return false
+        State:update("webhookUrl", url)
+        return true
     end
 
     function Logger.setInterval(seconds)
         seconds = tonumber(seconds)
-        if seconds and seconds >= 5 then
-            Logger.interval = seconds
-            if State then
-                State:update("webhookInterval", seconds)
-            end
-            return true
+        if not seconds or seconds < 5 then
+            return false
         end
-        return false
-    end
-
-    function Logger.getStats()
-        return {
-            enabled = Logger.enabled,
-            url = Logger.url,
-            interval = Logger.interval,
-            counts = Logger.counts,
-        }
+        State:update("webhookInterval", seconds)
+        return true
     end
 
     return Logger

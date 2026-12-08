@@ -275,6 +275,16 @@ return function(ctx)
         end,
     })
 
+    local leaveChocolateToggle
+    leaveChocolateToggle = mutationsSection:Toggle({
+        Title = "Deixar Chocolate no chão",
+        Desc = "Quebra a árvore Chocolate, mas não pega a fruta (Chocolate precisa estar nas mutações permitidas)",
+        Value = State.leaveChocolate,
+        Callback = function(value)
+            State:update("leaveChocolate", value)
+        end,
+    })
+
     -- --------------------------------------------------------
     -- Movimento e machado
     -- --------------------------------------------------------
@@ -472,7 +482,7 @@ return function(ctx)
     local webhookToggle
     webhookToggle = webhookSection:Toggle({
         Title = "Enviar logs para o Discord",
-        Desc = "Detecta Rainbow, Divine, Astral, Void, Dark Matter e Giant em TODAS as zonas",
+        Desc = "Detecta Chocolate, Rainbow, Void, Dark Matter, Astral, Divine e Giant em TODAS as zonas",
         Value = State.webhookEnabled,
         Callback = function(value)
             State:update("webhookEnabled", value)
@@ -537,50 +547,22 @@ return function(ctx)
 
     webhookSection:Button({
         Title = "Testar webhook agora",
-        Desc = "Envia um embed de teste com os contadores atuais",
+        Desc = "Envia uma mensagem de teste e mostra a resposta do Discord",
         Icon = "send",
         Callback = function()
-            if ctx.Logger and type(ctx.Logger.getStats) == "function" then
-                local stats = ctx.Logger.getStats()
-                if stats then
-                    -- Força um envio de teste.
-                    local found = {}
-                    for zone, data in pairs(stats.counts or {}) do
-                        found[zone] = {}
-                        for mut, count in pairs(data) do
-                            if type(count) == "number" and count > 0 then
-                                for i = 1, count do
-                                    table.insert(found[zone], { mutation = mut, isGiant = mut == "Giant", giantPercent = 100 })
-                                end
-                            end
-                        end
-                    end
-                    ctx.Logger.accumulate(found)
-                    local embed = ctx.Logger.buildEmbed()
-                    if embed then
-                        ctx.Logger.send(embed)
-                        State:notify({
-                            title = "Teste enviado",
-                            content = "Verifique seu canal do Discord.",
-                            icon = "check",
-                            duration = 4,
-                        })
-                    else
-                        State:notify({
-                            title = "Nada para enviar",
-                            content = "Nenhuma fruta rara detectada ainda.",
-                            icon = "info",
-                            duration = 4,
-                        })
-                    end
-                end
-            end
+            local ok, err = ctx.Logger.test()
+            State:notify({
+                title = ok and "Teste enviado" or "Falha no webhook",
+                content = ok and "Verifique seu canal do Discord." or tostring(err),
+                icon = ok and "check" or "alert-triangle",
+                duration = ok and 4 or 10,
+            })
         end,
     })
 
     webhookSection:Paragraph({
         Title = "Como funciona",
-        Desc = "O script varre TODAS as zonas a cada " .. Config.Webhook.ScanInterval .. "s. Frutas Rainbow, Divine, Astral, Void, Dark Matter e Giant (% média) são contadas e enviadas no intervalo configurado. Zonas não selecionadas aparecem com ❌ no relatório.",
+        Desc = "O script varre TODAS as zonas a cada " .. Config.Webhook.ScanInterval .. "s, mesmo com o Auto Farm desligado. Cada fruta rara nova (Chocolate, Rainbow, Void, Dark Matter, Astral, Divine e Giant) é enviada uma vez, no intervalo configurado. Zonas não selecionadas aparecem com ❌.",
     })
 
     local storageSection = SettingsTab:Section({
@@ -676,6 +658,7 @@ return function(ctx)
             resetMarginSlider:Set(State.resetMargin)
             breakTimeoutSlider:Set(State.breakTimeout)
             pickGroundToggle:Set(State.pickGround)
+            leaveChocolateToggle:Set(State.leaveChocolate)
             autoSaveToggle:Set(State.autoSave)
             webhookToggle:Set(State.webhookEnabled)
             webhookInput:Set(State.webhookUrl)

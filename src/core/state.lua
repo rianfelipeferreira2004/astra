@@ -25,6 +25,7 @@ return function(Config)
         giantNoMut = false,
         resetMargin = 0,
         pickGround = false,
+        leaveChocolate = false,
         noclip = false,
         axeName = "",
 
@@ -184,6 +185,7 @@ return function(Config)
             giantNoMut = self.giantNoMut,
             resetMargin = self.resetMargin,
             pickGround = self.pickGround,
+            leaveChocolate = self.leaveChocolate,
             noclip = self.noclip,
             axeName = self.axeName,
             base = base,
@@ -223,7 +225,7 @@ return function(Config)
             self.webhookEnabled = data.webhookEnabled
         end
 
-        if type(data.webhookUrl) == "string" and data.webhookUrl:find("^https://discord%.com/api/webhooks/") then
+        if Config.isWebhookUrl(data.webhookUrl) then
             self.webhookUrl = data.webhookUrl
         end
 
@@ -268,6 +270,9 @@ return function(Config)
         end
         if type(data.pickGround) == "boolean" then
             self.pickGround = data.pickGround
+        end
+        if type(data.leaveChocolate) == "boolean" then
+            self.leaveChocolate = data.leaveChocolate
         end
         if type(data.noclip) == "boolean" then
             self.noclip = data.noclip

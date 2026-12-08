@@ -44,7 +44,7 @@ return function(ctx)
         local function checkName(value, useFuzzy)
             local foundRank = Config.MutationRank[Config.normalize(value)]
             if foundRank and foundRank > rank then
-                mutation, rank = value, foundRank
+                mutation, rank = Config.Mutations[foundRank], foundRank
             end
 
             if useFuzzy then
@@ -92,10 +92,11 @@ return function(ctx)
         return mutation, rank, isGiant, percent
     end
 
-    local function evaluate(root, maxDescendants)
+    -- Lê o que a fruta/árvore tem, SEM aplicar os filtros do farm.
+    local function inspect(root, maxDescendants)
         local descendants = root:GetDescendants()
         if maxDescendants and #descendants > maxDescendants then
-            return 0
+            return nil, 0, false, 0
         end
 
         local bestMutation, bestRank, isGiant, giantPercent = nil, 0, false, 0
@@ -122,6 +123,12 @@ return function(ctx)
             merge(descendant)
         end
 
+        return bestMutation, bestRank, isGiant, giantPercent
+    end
+
+    local function evaluate(root, maxDescendants)
+        local bestMutation, bestRank, isGiant, giantPercent = inspect(root, maxDescendants)
+
         local mutationAllowed = bestMutation and State.allowed[Config.normalize(bestMutation)]
         local giantAllowed = State.pickGiant
             and isGiant
@@ -144,27 +151,35 @@ return function(ctx)
             table.insert(parts, 1, "Giant " .. giantPercent .. "%")
         end
 
-        return score, table.concat(parts, " + ")
+        return score, table.concat(parts, " + "), bestMutation
     end
 
     function Scanner.cachedEval(tree, ttl)
         local cached = cache[tree]
         if cached and os.clock() - cached.time < ttl then
-            return cached.score, cached.label
+            return cached.score, cached.label, cached.mutation
         end
 
-        local score, label = evaluate(tree)
+        local score, label, mutation = evaluate(tree)
         cache[tree] = {
             time = os.clock(),
             score = score,
             label = label,
+            mutation = mutation,
         }
 
-        return score, label
+        return score, label, mutation
     end
 
     function Scanner.evaluate(instance, maxDescendants)
         return evaluate(instance, maxDescendants)
+    end
+
+    Scanner.inspect = inspect
+
+    -- Fruta que deve ficar no chão (botão "Deixar Chocolate no chão").
+    function Scanner.shouldLeave(mutation)
+        return State.leaveChocolate == true and mutation == "Chocolate"
     end
 
     function Scanner.clearCache()

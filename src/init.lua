@@ -16,6 +16,9 @@ return function(ctx)
         if previous.state and type(previous.state.invalidate) == "function" then
             pcall(previous.state.invalidate, previous.state)
         end
+        if type(previous.stopLogger) == "function" then
+            pcall(previous.stopLogger)
+        end
         if type(previous.stop) == "function" then
             pcall(previous.stop)
         end
@@ -116,11 +119,15 @@ return function(ctx)
         settingsError = settingsError,
     })
 
+    -- O webhook roda em loop próprio, mesmo com o Auto Farm desligado.
+    Logger.start()
+
     environment.FruitFarm = {
         version = Config.Version,
         window = App.Window,
         state = State,
         stop = Farm.stop,
+        stopLogger = Logger.destroy,
         save = function()
             return State:saveNow()
         end,

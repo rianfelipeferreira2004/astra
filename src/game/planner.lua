@@ -76,10 +76,12 @@ return function(ctx)
                 return
             end
 
-            local score, label = Scanner.evaluate(instance, 200)
+            local score, label, mutation = Scanner.evaluate(instance, 200)
             local position = Utils.posOf(instance)
 
-            if score > 0 and position and near(position) then
+            if score > 0 and position and near(position)
+                and not Scanner.shouldLeave(mutation)
+            then
                 table.insert(items, {
                     kind = "ground",
                     inst = instance,
@@ -110,7 +112,7 @@ return function(ctx)
         for _, entry in ipairs(treeList) do
             local tree = entry.tree
             if not State:isBlacklisted(tree) and not Scanner.isBroken(tree) then
-                local score, label = Scanner.cachedEval(tree, 1.0)
+                local score, label, mutation = Scanner.cachedEval(tree, 1.0)
                 local position = Utils.posOf(tree)
 
                 if score > 0 and position then
@@ -119,6 +121,7 @@ return function(ctx)
                         inst = tree,
                         score = score,
                         label = label,
+                        mutation = mutation,
                         pos = position,
                         zone = entry.zone,
                     })
