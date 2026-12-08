@@ -17,6 +17,9 @@ Script de farm de frutas mutadas para Roblox, organizado em módulos e com inter
 - Retorno para a base após cada fruta
 - Tratamento de erros com pausa automática após 10 falhas
 - Aba **Debug** com diagnóstico pelo console (F9)
+- Aba **Configurações** com troca de tema do WindUI
+- Configurações salvas automaticamente em `FruitFarm/settings.json`
+- Restauração de padrões com um clique duplo
 - Recarregamento seguro ao executar o loader novamente
 
 ---
@@ -28,6 +31,7 @@ Script/
 ├── loader.lua                 # Entrypoint usado no executor
 ├── README.md
 ├── .editorconfig
+├── .gitattributes
 ├── .gitignore
 ├── legacy/
 │   └── rayfield_v2.1.lua      # Script antigo mantido como referência
@@ -36,6 +40,7 @@ Script/
     ├── core/
     │   ├── config.lua         # Constantes e valores padrão
     │   ├── state.lua          # Estado compartilhado + eventos para a UI
+    │   ├── storage.lua        # Persistência em FruitFarm/settings.json
     │   └── utils.lua          # Helpers de personagem, zonas e noclip
     ├── game/
     │   ├── scanner.lua        # Mutações, Giant, árvore quebrada e reset
@@ -54,6 +59,7 @@ loader.lua
   └── baixa WindUI
   └── baixa src/init.lua
         ├── core/config.lua
+        ├── core/storage.lua
         ├── core/state.lua
         ├── core/utils.lua
         ├── game/scanner.lua
@@ -63,7 +69,7 @@ loader.lua
         └── ui/app.lua
 ```
 
-A lógica **não conhece a UI**. Ela dispara eventos no `State` (`status`, `queue`, `stats`, `notify`, `running`) e a interface apenas escuta. Isso permite trocar a UI sem mexer no farm.
+A lógica **não conhece a UI**. Ela dispara eventos no `State` (`status`, `queue`, `stats`, `notify`, `saved`, `running`) e a interface apenas escuta. Isso permite trocar a UI sem mexer no farm.
 
 ---
 
@@ -90,6 +96,7 @@ Se você renomear o repositório ou usar outra branch, altere esses três valore
    - `README.md`
    - `.gitignore`
    - `.editorconfig`
+   - `.gitattributes`
    - `legacy/` (opcional)
 
 > O repositório precisa ser público para o `raw.githubusercontent.com` funcionar sem token. O GitHub pode levar de 1 a 5 minutos para atualizar o cache da branch `main`.
@@ -112,13 +119,43 @@ Esse é o endereço do seu repositório. O repositório precisa continuar **púb
 2. Abra a UI com o botão flutuante ou pela tecla `K`.
 3. Em **Zonas**, selecione as zonas desejadas.
 4. Em **Base e segurança**, clique em **Salvar posição atual como BASE**.
-5. Ative **Auto Farm**.
+5. Em **Configurações**, escolha o tema da interface.
+6. Ative **Auto Farm**.
 
 ### Dicas
 
 - Se as zonas não aparecerem, aguarde o mapa carregar e use **Atualizar lista de zonas**.
 - Deixe o machado no inventário. O script detecta nomes com `axe` ou `machado`; se o seu for diferente, informe o nome em **Movimento e machado**.
 - Use a aba **Debug** e o console `F9` para investigar filas, árvores e estado do reset.
+
+---
+
+## Configurações salvas
+
+O script grava suas preferências em:
+
+```text
+FruitFarm/settings.json
+```
+
+Esse caminho fica na pasta de trabalho do executor (a mesma usada por `writefile`). O arquivo guarda:
+
+- Tema do WindUI
+- Zonas selecionadas
+- Mutações permitidas
+- Toggles e sliders (Giant, reset, noclip, timeout etc.)
+- Nome do machado
+- Posição da base
+
+Na próxima execução, tudo é carregado automaticamente antes da interface ser criada. O salvamento automático vem ativado e usa um pequeno atraso para não gravar a cada movimento de slider.
+
+Na aba **Configurações** você também pode:
+
+- Desativar o salvamento automático
+- Clicar em **Salvar agora** para gravar na hora
+- Clicar duas vezes em **Restaurar padrões** para voltar ao estado inicial
+
+> Se o executor não oferecer `writefile`, `readfile` e `isfile` (ou se você estiver no Studio), o script continua funcionando, mas a aba **Configurações** vai avisar que não é possível salvar. Para apagar tudo manualmente, remova `FruitFarm/settings.json` pelo executor ou pelo gerenciador de arquivos.
 
 ---
 

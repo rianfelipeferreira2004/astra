@@ -12,8 +12,80 @@ return function(ctx)
     local Scanner = ctx.Scanner
     local Planner = ctx.Planner
     local Farm = ctx.Farm
+    local Storage = ctx.Storage
 
     local App = {}
+
+    local function getThemes()
+        if type(WindUI.GetThemes) ~= "function" then
+            return nil
+        end
+
+        local ok, themes = pcall(WindUI.GetThemes, WindUI)
+        if ok and type(themes) == "table" then
+            return themes
+        end
+
+        return nil
+    end
+
+    local function applyTheme(key)
+        if type(key) ~= "string" then
+            return nil, "tema inválido"
+        end
+        if type(WindUI.SetTheme) ~= "function" then
+            return nil, "API de temas indisponível"
+        end
+
+        local ok, theme = pcall(WindUI.SetTheme, WindUI, key)
+        if not ok then
+            return nil, tostring(theme)
+        end
+        if not theme then
+            return nil, "tema não encontrado"
+        end
+
+        return theme
+    end
+
+    local function themeEntries()
+        local list = {}
+        local themes = getThemes()
+
+        if type(themes) ~= "table" then
+            return {
+                { Title = "Dark", Value = "Dark" },
+            }
+        end
+
+        for key, theme in pairs(themes) do
+            table.insert(list, {
+                Title = type(theme) == "table" and (theme.Name or key) or tostring(key),
+                Value = key,
+            })
+        end
+
+        table.sort(list, function(a, b)
+            return a.Title < b.Title
+        end)
+
+        if #list == 0 then
+            table.insert(list, { Title = "Dark", Value = "Dark" })
+        end
+
+        return list
+    end
+
+    local function themeTitle(key)
+        local themes = getThemes()
+        local theme = type(themes) == "table" and themes[key] or nil
+
+        if type(theme) == "table" then
+            return theme.Name or key
+        end
+
+        return tostring(key)
+    end
 
     local function selectionToArray(selection)
         if selection == nil then
@@ -54,7 +126,7 @@ return function(ctx)
         Size = UDim2.fromOffset(640, 520),
         ToggleKey = Enum.KeyCode.K,
         Transparent = true,
-        Theme = "Dark",
+        Theme = State.theme or "Dark",
         Resizable = true,
         SideBarWidth = 200,
         HideSearchBar = true,
@@ -118,12 +190,13 @@ return function(ctx)
         Opened = true,
     })
 
+    local savedZones = State:listZones()
     local zonesDropdown
     zonesDropdown = zonesSection:Dropdown({
         Title = "Zonas para farmar",
         Desc = "Selecione uma ou mais zonas",
         Values = Utils.listZones(),
-        Value = nil,
+        Value = #savedZones > 0 and savedZones or nil,
         Multi = true,
         AllowNone = true,
         Callback = function(selection)
@@ -155,11 +228,12 @@ return function(ctx)
         Opened = true,
     })
 
-    mutationsSection:Dropdown({
+    local mutationsDropdown
+    mutationsDropdown = mutationsSection:Dropdown({
         Title = "Mutações permitidas",
         Desc = "Apenas frutas com estas mutações serão alvo",
         Values = Config.Mutations,
-        Value = copyList(Config.Mutations),
+        Value = State:listAllowedMutations(),
         Multi = true,
         AllowNone = true,
         Callback = function(selection)
@@ -167,16 +241,18 @@ return function(ctx)
         end,
     })
 
-    mutationsSection:Toggle({
+    local pickGiantToggle
+    pickGiantToggle = mutationsSection:Toggle({
         Title = "Pegar Giant",
         Desc = "Prioridade máxima na fila",
         Value = State.pickGiant,
         Callback = function(value)
-            State.pickGiant = value
+            State:update("pickGiant", value)
         end,
     })
 
-    mutationsSection:Slider({
+    local giantMinSlider
+    giantMinSlider = mutationsSection:Slider({
         Title = "Giant mínimo (%)",
         Step = 50,
         Value = {
@@ -185,16 +261,17 @@ return function(ctx)
             Default = State.giantMin,
         },
         Callback = function(value)
-            State.giantMin = value
+            State:update("giantMin", value)
         end,
     })
 
-    mutationsSection:Toggle({
+    local giantNoMutToggle
+    giantNoMutToggle = mutationsSection:Toggle({
         Title = "Giant vale sozinho",
         Desc = "Não precisa ter mutação para ser escolhido",
         Value = State.giantNoMut,
         Callback = function(value)
-            State.giantNoMut = value
+            State:update("giantNoMut", value)
         end,
     })
 
@@ -206,24 +283,27 @@ return function(ctx)
         Opened = false,
     })
 
-    movementSection:Toggle({
+    local noclipToggle
+    noclipToggle = movementSection:Toggle({
         Title = "Noclip",
         Value = State.noclip,
         Callback = function(value)
-            State.noclip = value
+            State:update("noclip", value)
             if State.running then
                 Utils.setNoclip(value)
             end
         end,
     })
 
-    movementSection:Input({
+    local axeInput
+    axeInput = movementSection:Input({
         Title = "Nome do machado",
         Desc = "Vazio = detectar automaticamente",
         Value = State.axeName,
         Placeholder = "ex: Axe",
         Callback = function(text)
-            State.axeName = (text or ""):match("^%s*(.-)%s*$") or ""
+            local name = (text or ""):match("^%s*(.-)%s*$") or ""
+            State:update("axeName", name)
         end,
     })
 
@@ -246,6 +326,7 @@ return function(ctx)
             end
 
             State.base = rootPart.Position
+            State:requestSave()
             State:notify({
                 title = "Base salva",
                 content = "O farm vai voltar para esta posição.",
@@ -255,7 +336,8 @@ return function(ctx)
         end,
     })
 
-    safetySection:Slider({
+    local resetMarginSlider
+    resetMarginSlider = safetySection:Slider({
         Title = "Margem de reset (seg)",
         Desc = "Não inicia árvore se faltar menos que isso",
         Step = 1,
@@ -265,11 +347,12 @@ return function(ctx)
             Default = State.resetMargin,
         },
         Callback = function(value)
-            State.resetMargin = value
+            State:update("resetMargin", value)
         end,
     })
 
-    safetySection:Slider({
+    local breakTimeoutSlider
+    breakTimeoutSlider = safetySection:Slider({
         Title = "Tempo máx. para quebrar (seg)",
         Step = 1,
         Value = {
@@ -278,15 +361,16 @@ return function(ctx)
             Default = State.breakTimeout,
         },
         Callback = function(value)
-            State.breakTimeout = value
+            State:update("breakTimeout", value)
         end,
     })
 
-    safetySection:Toggle({
+    local pickGroundToggle
+    pickGroundToggle = safetySection:Toggle({
         Title = "Pegar frutas no chão",
         Value = State.pickGround,
         Callback = function(value)
-            State.pickGround = value
+            State:update("pickGround", value)
         end,
     })
 
@@ -327,6 +411,195 @@ return function(ctx)
             })
         end,
     })
+
+    -- ========================================================
+    -- ABA CONFIGURAÇÕES
+    -- ========================================================
+    local SettingsTab = Window:Tab({
+        Title = "Configurações",
+        Icon = "settings",
+    })
+
+    local appearanceSection = SettingsTab:Section({
+        Title = "Aparência",
+        Opened = true,
+    })
+
+    local themeDropdown
+    themeDropdown = appearanceSection:Dropdown({
+        Title = "Tema da interface",
+        Desc = "As cores do WindUI são aplicadas na hora",
+        Values = themeEntries(),
+        Value = themeTitle(State.theme),
+        AllowNone = false,
+        Callback = function(selection)
+            local key = type(selection) == "table"
+                and (selection.Value or selection.Title)
+                or selection
+
+            local theme, themeError = applyTheme(key)
+            if not theme then
+                State:notify({
+                    title = "Tema inválido",
+                    content = "Não foi possível aplicar "
+                        .. tostring(key)
+                        .. ": "
+                        .. tostring(themeError),
+                    icon = "alert-triangle",
+                    duration = 4,
+                })
+                return
+            end
+
+            State.theme = key
+            State:requestSave()
+        end,
+    })
+
+    appearanceSection:Paragraph({
+        Title = "Dica",
+        Desc = "O tema escolhido também é restaurado na próxima execução.",
+    })
+
+    local storageSection = SettingsTab:Section({
+        Title = "Configurações salvas",
+        Opened = true,
+    })
+
+    local storageAvailable = Storage and Storage.available
+    local storagePath = Storage and Storage.path or "FruitFarm/settings.json"
+
+    local saveStatusParagraph
+    saveStatusParagraph = storageSection:Paragraph({
+        Title = "Arquivo",
+        Desc = storageAvailable
+            and ("Configurações em " .. storagePath)
+            or (
+                "Sem salvamento: "
+                .. tostring(
+                    ctx.settingsError
+                        or (Storage and Storage.reason)
+                        or "executor sem arquivos"
+                )
+            ),
+    })
+
+    local autoSaveToggle
+    autoSaveToggle = storageSection:Toggle({
+        Title = "Salvar automaticamente",
+        Desc = "Grava as alterações sem precisar clicar em salvar",
+        Value = State.autoSave,
+        Callback = function(value)
+            State.autoSave = value
+            State:saveNow()
+        end,
+    })
+
+    storageSection:Button({
+        Title = "Salvar agora",
+        Desc = "Força a gravação das configurações atuais",
+        Icon = "save",
+        Callback = function()
+            local ok, err = State:saveNow()
+            if ok then
+                State:notify({
+                    title = "Configurações salvas",
+                    content = storagePath,
+                    icon = "check",
+                    duration = 3,
+                })
+            else
+                State:notify({
+                    title = "Falha ao salvar",
+                    content = tostring(err),
+                    icon = "alert-triangle",
+                    duration = 6,
+                })
+            end
+        end,
+    })
+
+    local resetArmed = false
+    local resetButton
+    resetButton = storageSection:Button({
+        Title = "Restaurar padrões",
+        Desc = "Clique duas vezes para confirmar",
+        Icon = "rotate-ccw",
+        Callback = function()
+            if not resetArmed then
+                resetArmed = true
+                resetButton:SetDesc("Clique novamente em 5 segundos para confirmar")
+                task.delay(5, function()
+                    resetArmed = false
+                    pcall(function()
+                        resetButton:SetDesc("Clique duas vezes para confirmar")
+                    end)
+                end)
+                return
+            end
+
+            resetArmed = false
+            State:resetDefaults()
+
+            -- Sincroniza todos os elementos com os padrões.
+            zonesDropdown:Select({})
+            zonesDropdown:Display()
+            mutationsDropdown:Select(copyList(Config.Mutations))
+            mutationsDropdown:Display()
+            pickGiantToggle:Set(State.pickGiant)
+            giantMinSlider:Set(State.giantMin)
+            giantNoMutToggle:Set(State.giantNoMut)
+            noclipToggle:Set(State.noclip)
+            axeInput:Set(State.axeName)
+            resetMarginSlider:Set(State.resetMargin)
+            breakTimeoutSlider:Set(State.breakTimeout)
+            pickGroundToggle:Set(State.pickGround)
+            autoSaveToggle:Set(State.autoSave)
+            applyTheme(State.theme)
+            themeDropdown:Select(themeTitle(State.theme))
+            themeDropdown:Display()
+            resetButton:SetDesc("Clique duas vezes para confirmar")
+
+            if State.running then
+                Utils.setNoclip(State.noclip)
+            end
+
+            local ok, err = State:saveNow()
+            State:notify({
+                title = ok and "Padrões restaurados" or "Padrões restaurados (não salvos)",
+                content = ok and "As configurações foram gravadas." or tostring(err),
+                icon = ok and "check" or "alert-triangle",
+                duration = ok and 3 or 6,
+            })
+        end,
+    })
+
+    local infoSection = SettingsTab:Section({
+        Title = "Sobre",
+        Opened = false,
+    })
+
+    infoSection:Paragraph({
+        Title = "Versão",
+        Desc = "v" .. Config.Version,
+    })
+
+    infoSection:Paragraph({
+        Title = "Repositório",
+        Desc = Config.Repository,
+    })
+
+    if ctx.settingsLoaded then
+        infoSection:Paragraph({
+            Title = "Configurações",
+            Desc = "Carregadas de " .. storagePath,
+        })
+    elseif ctx.settingsError then
+        infoSection:Paragraph({
+            Title = "Aviso",
+            Desc = tostring(ctx.settingsError),
+        })
+    end
 
     -- ========================================================
     -- ABA DEBUG
@@ -479,6 +752,14 @@ return function(ctx)
                 Icon = payload.icon or "bell",
                 Duration = payload.duration or 5,
             })
+        end,
+
+        saved = function(ok, err)
+            if ok then
+                saveStatusParagraph:SetDesc("Configurações salvas em " .. storagePath)
+            else
+                saveStatusParagraph:SetDesc("Falha ao salvar: " .. tostring(err))
+            end
         end,
 
         running = function(value)

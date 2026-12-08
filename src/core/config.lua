@@ -6,7 +6,8 @@
 local Config = {}
 
 Config.Name = "Fruit Farm"
-Config.Version = "2.0.0"
+Config.Version = "2.1.0"
+Config.Repository = "https://github.com/rianfelipeferreira2004/astra"
 
 -- Ordem crescente de raridade.
 Config.Mutations = {
@@ -37,6 +38,8 @@ Config.BrokenKeys = {
 }
 
 Config.Defaults = {
+    theme = "Dark",
+    autoSave = true,
     breakTimeout = 25,
     pickGiant = true,
     giantMin = 500,
@@ -45,6 +48,12 @@ Config.Defaults = {
     pickGround = true,
     noclip = true,
     axeName = "",
+}
+
+-- Pasta usada no workspace do executor para persistência.
+Config.Storage = {
+    Folder = "FruitFarm",
+    SettingsFile = "settings.json",
 }
 
 -- Pathfinding do Roblox.
