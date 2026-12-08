@@ -173,6 +173,9 @@ return function(Config)
             version = Config.Version,
             theme = self.theme,
             autoSave = self.autoSave,
+            webhookEnabled = self.webhookEnabled,
+            webhookUrl = self.webhookUrl,
+            webhookInterval = self.webhookInterval,
             zones = self:listZones(),
             mutations = self:listAllowedMutations(),
             breakTimeout = self.breakTimeout,
@@ -215,6 +218,16 @@ return function(Config)
         if type(data.autoSave) == "boolean" then
             self.autoSave = data.autoSave
         end
+
+        if type(data.webhookEnabled) == "boolean" then
+            self.webhookEnabled = data.webhookEnabled
+        end
+
+        if type(data.webhookUrl) == "string" and data.webhookUrl:find("^https://discord%.com/api/webhooks/") then
+            self.webhookUrl = data.webhookUrl
+        end
+
+        self.webhookInterval = clampNumber(data.webhookInterval, 5, 300, self.webhookInterval)
 
         if type(data.zones) == "table" then
             local zones = {}

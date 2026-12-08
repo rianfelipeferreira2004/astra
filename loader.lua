@@ -20,7 +20,7 @@ local GITHUB_BRANCH = "main"
 -- URL oficial do WindUI (última release).
 local WINDUI_URL = "https://github.com/Footagesus/WindUI/releases/latest/download/main.lua"
 
-local VERSION = "2.1.0"
+local VERSION = "2.2.0"
 local CACHE_BUSTER = tostring(os.time())
 
 local BASE_URL = ("https://raw.githubusercontent.com/%s/%s/%s/"):format(

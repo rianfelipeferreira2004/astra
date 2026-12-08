@@ -9,6 +9,7 @@ return function(ctx)
     local Scanner = ctx.Scanner
     local Planner = ctx.Planner
     local Actions = ctx.Actions
+    local Logger = ctx.Logger
 
     local Farm = {}
 
@@ -165,6 +166,10 @@ return function(ctx)
         local stoppedByError = false
 
         while State.running and State.token == token do
+            if Logger and type(Logger.tick) == "function" then
+                pcall(Logger.tick)
+            end
+
             local ok, err = pcall(Farm.step)
 
             if ok then

@@ -461,6 +461,128 @@ return function(ctx)
         Desc = "O tema escolhido também é restaurado na próxima execução.",
     })
 
+    -- --------------------------------------------------------
+    -- Webhook Discord
+    -- --------------------------------------------------------
+    local webhookSection = SettingsTab:Section({
+        Title = "Webhook Discord (logs de frutas raras)",
+        Opened = true,
+    })
+
+    local webhookToggle
+    webhookToggle = webhookSection:Toggle({
+        Title = "Enviar logs para o Discord",
+        Desc = "Detecta Rainbow, Divine, Astral, Void, Dark Matter e Giant em TODAS as zonas",
+        Value = State.webhookEnabled,
+        Callback = function(value)
+            State:update("webhookEnabled", value)
+            if ctx.Logger and type(ctx.Logger.setEnabled) == "function" then
+                ctx.Logger.setEnabled(value)
+            end
+        end,
+    })
+
+    local webhookInput
+    webhookInput = webhookSection:Input({
+        Title = "URL do Webhook",
+        Desc = "Deixe vazio para usar o padrão do Astra HUB",
+        Value = State.webhookUrl,
+        Placeholder = "https://discord.com/api/webhooks/...",
+        Callback = function(text)
+            local url = (text or ""):match("^%s*(.-)%s*$") or ""
+            if url == "" then
+                url = Config.Webhook.DefaultUrl
+            end
+            if ctx.Logger and type(ctx.Logger.setUrl) == "function" then
+                local ok = ctx.Logger.setUrl(url)
+                if ok then
+                    State:update("webhookUrl", url)
+                    State:notify({
+                        title = "Webhook atualizado",
+                        content = "URL válida salva.",
+                        icon = "check",
+                        duration = 3,
+                    })
+                else
+                    State:notify({
+                        title = "URL inválida",
+                        content = "Use uma URL https://discord.com/api/webhooks/...",
+                        icon = "alert-triangle",
+                        duration = 5,
+                    })
+                end
+            else
+                State:update("webhookUrl", url)
+            end
+        end,
+    })
+
+    local webhookIntervalSlider
+    webhookIntervalSlider = webhookSection:Slider({
+        Title = "Intervalo de envio (segundos)",
+        Desc = "Mínimo 5s para não spammar o Discord",
+        Step = 5,
+        Value = {
+            Min = 5,
+            Max = 300,
+            Default = State.webhookInterval,
+        },
+        Callback = function(value)
+            State:update("webhookInterval", value)
+            if ctx.Logger and type(ctx.Logger.setInterval) == "function" then
+                ctx.Logger.setInterval(value)
+            end
+        end,
+    })
+
+    webhookSection:Button({
+        Title = "Testar webhook agora",
+        Desc = "Envia um embed de teste com os contadores atuais",
+        Icon = "send",
+        Callback = function()
+            if ctx.Logger and type(ctx.Logger.getStats) == "function" then
+                local stats = ctx.Logger.getStats()
+                if stats then
+                    -- Força um envio de teste.
+                    local found = {}
+                    for zone, data in pairs(stats.counts or {}) do
+                        found[zone] = {}
+                        for mut, count in pairs(data) do
+                            if type(count) == "number" and count > 0 then
+                                for i = 1, count do
+                                    table.insert(found[zone], { mutation = mut, isGiant = mut == "Giant", giantPercent = 100 })
+                                end
+                            end
+                        end
+                    end
+                    ctx.Logger.accumulate(found)
+                    local embed = ctx.Logger.buildEmbed()
+                    if embed then
+                        ctx.Logger.send(embed)
+                        State:notify({
+                            title = "Teste enviado",
+                            content = "Verifique seu canal do Discord.",
+                            icon = "check",
+                            duration = 4,
+                        })
+                    else
+                        State:notify({
+                            title = "Nada para enviar",
+                            content = "Nenhuma fruta rara detectada ainda.",
+                            icon = "info",
+                            duration = 4,
+                        })
+                    end
+                end
+            end
+        end,
+    })
+
+    webhookSection:Paragraph({
+        Title = "Como funciona",
+        Desc = "O script varre TODAS as zonas a cada " .. Config.Webhook.ScanInterval .. "s. Frutas Rainbow, Divine, Astral, Void, Dark Matter e Giant (% média) são contadas e enviadas no intervalo configurado. Zonas não selecionadas aparecem com ❌ no relatório.",
+    })
+
     local storageSection = SettingsTab:Section({
         Title = "Configurações salvas",
         Opened = true,
@@ -555,10 +677,25 @@ return function(ctx)
             breakTimeoutSlider:Set(State.breakTimeout)
             pickGroundToggle:Set(State.pickGround)
             autoSaveToggle:Set(State.autoSave)
+            webhookToggle:Set(State.webhookEnabled)
+            webhookInput:Set(State.webhookUrl)
+            webhookIntervalSlider:Set(State.webhookInterval)
             applyTheme(State.theme)
             themeDropdown:Select(themeTitle(State.theme))
             themeDropdown:Display()
             resetButton:SetDesc("Clique duas vezes para confirmar")
+
+            if ctx.Logger then
+                if type(ctx.Logger.setEnabled) == "function" then
+                    ctx.Logger.setEnabled(State.webhookEnabled)
+                end
+                if type(ctx.Logger.setUrl) == "function" then
+                    ctx.Logger.setUrl(State.webhookUrl)
+                end
+                if type(ctx.Logger.setInterval) == "function" then
+                    ctx.Logger.setInterval(State.webhookInterval)
+                end
+            end
 
             if State.running then
                 Utils.setNoclip(State.noclip)

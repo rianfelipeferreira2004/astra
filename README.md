@@ -20,6 +20,9 @@ Script de farm de frutas mutadas para Roblox, organizado em módulos e com inter
 - Aba **Configurações** com troca de tema do WindUI
 - Configurações salvas automaticamente em `FruitFarm/settings.json`
 - Restauração de padrões com um clique duplo
+- **Logs no Discord via webhook** (Rainbow, Divine, Astral, Void, Dark Matter, Giant + %)
+- Detecção em **todas as zonas** (incluindo não selecionadas — aparecem com ❌)
+- Intervalo de envio configurável (mín. 5s)
 - Recarregamento seguro ao executar o loader novamente
 
 ---
@@ -127,6 +130,26 @@ Esse é o endereço do seu repositório. O repositório precisa continuar **púb
 - Se as zonas não aparecerem, aguarde o mapa carregar e use **Atualizar lista de zonas**.
 - Deixe o machado no inventário. O script detecta nomes com `axe` ou `machado`; se o seu for diferente, informe o nome em **Movimento e machado**.
 - Use a aba **Debug** e o console `F9` para investigar filas, árvores e estado do reset.
+
+---
+
+## Webhook Discord (Logs de frutas raras)
+
+O script pode enviar relatórios periódicos para um canal do Discord via webhook.
+
+### O que é reportado
+- **Mutações raras**: Rainbow, Divine, Astral, Void, Dark Matter
+- **Giant**: quantidade e % médio (ex.: `Giant: 3 (média 142%)`)
+- **Por zona**: cada zona aparece no embed; zonas **não selecionadas** para farm vêm com ❌
+- **Chão**: frutas caídas no chão também são contadas
+
+### Como configurar
+1. Abra a aba **Configurações** → seção **Webhook Discord**
+2. Ative **Enviar logs para o Discord**
+3. A URL padrão já aponta para o webhook do Astra HUB; se quiser usar outro, cole a URL completa (`https://discord.com/api/webhooks/...`)
+4. Ajuste o **Intervalo de envio** (mínimo 5 segundos)
+
+> O script varre **TODAS as zonas** a cada 2.5s, acumula os achados e envia o resumo no intervalo configurado. Isso permite ver frutas raras que apareceram em zonas que você **não** está farmando.
 
 ---
 

@@ -6,8 +6,23 @@
 local Config = {}
 
 Config.Name = "Fruit Farm"
-Config.Version = "2.1.0"
+Config.Version = "2.2.0"
 Config.Repository = "https://github.com/rianfelipeferreira2004/astra"
+
+-- Logs de frutas raras no Discord.
+Config.Webhook = {
+    DefaultUrl = "https://discord.com/api/webhooks/1579978308609900664/N6JRobUqPvBpbGilmbvEMskeuyNRiawu9sZnXWsC0PhdnxiCfzNoMBOJFPyhlWXBPSLW",
+    Username = "Astra HUB",
+    ScanInterval = 2.5,
+    ReportInterval = 20,
+    RareMutations = {
+        "Rainbow",
+        "Void",
+        "Dark Matter",
+        "Astral",
+        "Divine",
+    },
+}
 
 -- Ordem crescente de raridade.
 Config.Mutations = {
@@ -40,6 +55,9 @@ Config.BrokenKeys = {
 Config.Defaults = {
     theme = "Dark",
     autoSave = true,
+    webhookEnabled = true,
+    webhookUrl = Config.Webhook.DefaultUrl,
+    webhookInterval = 20,
     breakTimeout = 25,
     pickGiant = true,
     giantMin = 500,

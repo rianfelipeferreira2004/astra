@@ -92,6 +92,13 @@ return function(ctx)
         Actions = Actions,
     })
 
+    local Logger = Load("src/features/logger.lua")({
+        Config = Config,
+        State = State,
+        Utils = Utils,
+        Scanner = Scanner,
+    })
+
     -- ========================================================
     -- UI
     -- ========================================================
@@ -103,6 +110,7 @@ return function(ctx)
         Scanner = Scanner,
         Planner = Planner,
         Farm = Farm,
+        Logger = Logger,
         Storage = Storage,
         settingsLoaded = settingsLoaded,
         settingsError = settingsError,
@@ -127,6 +135,7 @@ return function(ctx)
         Planner = Planner,
         Actions = Actions,
         Farm = Farm,
+        Logger = Logger,
         App = App,
     }
 end
